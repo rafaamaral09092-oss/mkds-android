@@ -73,6 +73,24 @@ final class OptionsScreen {
     /** Drift button: R separate from A, larger, placed for the thumb (true), or R right above A (false). */
     static boolean bigDrift(android.content.Context c) { return prefs(c).getBoolean("big_drift", false); }
 
+    /** Drift button (R) where A usually is, and A where R was (for auto-accelerate). */
+    static boolean driftInA(android.content.Context c) { return prefs(c).getBoolean("drift_in_a", false); }
+
+    /** Steering by tilting the phone like a wheel (in races). */
+    static boolean tiltSteer(android.content.Context c) { return prefs(c).getBoolean("tilt_steer", false); }
+
+    /** Tilt sensitivity: 0 low, 1 medium, 2 high (the angle for a full turn: 30°, 20°, 12°). */
+    static int tiltSensitivity(android.content.Context c) { return prefs(c).getInt("tilt_sens", 1); }
+
+    /** Tilt steering the other way round. */
+    static boolean tiltInvert(android.content.Context c) { return prefs(c).getBoolean("tilt_invert", false); }
+
+    /** The angle (degrees) the phone is held at when going straight; 0 = level. */
+    static float tiltCenter(android.content.Context c) { return prefs(c).getFloat("tilt_center", 0f); }
+
+    /** A short buzz when a drift starts. */
+    static boolean driftBuzz(android.content.Context c) { return prefs(c).getBoolean("drift_buzz", true); }
+
     /** The stick: a fixed base (true) or one that appears where the thumb lands (false). */
     static boolean fixedStick(android.content.Context c) { return prefs(c).getBoolean("stick_fixed", true); }
 
@@ -351,8 +369,38 @@ final class OptionsScreen {
                 v -> put("auto_accel", v));
         segmented(g, "Stick", new String[] {"Fixed", "Floating"}, fixedStick(mActivity) ? 0 : 1,
                 i -> put("stick_fixed", i == 0));
-        segmented(g, "Drift button (R)", new String[] {"Above A", "Large, apart"}, bigDrift(mActivity) ? 1 : 0,
-                i -> put("big_drift", i == 1));
+        segmented(g, "Drift button (R)", new String[] {"Above A", "Large, apart", "In A's place"},
+                driftInA(mActivity) ? 2 : bigDrift(mActivity) ? 1 : 0, i -> {
+                    put("big_drift", i == 1);
+                    put("drift_in_a", i == 2);
+                    if (i == 2 && !autoAccelerate(mActivity)) put("auto_accel", true); // no A under the thumb any more
+                });
+        LinearLayout tilt = group("Tilt steering");
+        toggle(tilt, "Steer by tilting", "Turn the phone like a wheel in races; the stick still works",
+                tiltSteer(mActivity), v -> put("tilt_steer", v));
+        segmented(tilt, "Sensitivity", new String[] {"Low", "Medium", "High"}, tiltSensitivity(mActivity),
+                i -> putInt("tilt_sens", i));
+        toggle(tilt, "Invert", "Steer the other way round", tiltInvert(mActivity), v -> put("tilt_invert", v));
+        action(tilt, "Set centre", "Hold the phone as you drive straight, then touch here", () -> {
+            String msg;
+            if (!tiltSteer(mActivity)) {
+                msg = "Turn on Steer by tilting first";
+            } else if (!ControlsView.sRawTiltKnown) {
+                msg = "Hold the phone more upright and try again";
+            } else {
+                prefs(mActivity).edit().putFloat("tilt_center", ControlsView.sRawTilt).apply();
+                mHost.onOptionsChanged();
+                msg = "Centre set";
+            }
+            android.widget.Toast.makeText(mActivity, msg, android.widget.Toast.LENGTH_SHORT).show();
+        });
+        action(tilt, "Reset centre", "Straight is the phone held level", () -> {
+            prefs(mActivity).edit().putFloat("tilt_center", 0f).apply();
+            mHost.onOptionsChanged();
+            android.widget.Toast.makeText(mActivity, "Centre reset", android.widget.Toast.LENGTH_SHORT).show();
+        });
+        toggle(tilt, "Vibrate on drift", "A short buzz when a drift starts", driftBuzz(mActivity),
+                v -> put("drift_buzz", v));
         LinearLayout look = group("Buttons");
         action(look, "Edit layout", "Move and resize the on-screen buttons", mHost::editLayout);
         int[] sizes = {80, 100, 120, 140};
@@ -366,7 +414,9 @@ final class OptionsScreen {
                 i -> putInt("menu_buttons", i));
         LinearLayout pad = group("Gamepad");
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
-        footnote("With auto-accelerate, one thumb steers with the stick and the other drifts with R. Buttons in menus: "
+        footnote("With auto-accelerate, one thumb steers with the stick and the other drifts with R. Drift in A's place "
+                + "turns auto-accelerate on and puts A where R was. Tilt steering: a small tilt goes straight, a larger "
+                + "one turns more, and the stick's left and right win over the tilt. Buttons in menus: "
                 + "for mods whose menus use L and R (or the stick and A), shown outside races too.");
     }
 
